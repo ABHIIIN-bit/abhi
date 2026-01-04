@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>JUMP MARO BHAI - Abhi_01</title>
+    <style>
+        body {
+            margin: 0; padding: 0;
+            display: flex; justify-content: center; align-items: center;
+            height: 100vh; background-color: #1a1a1a;
+            font-family: 'Impact', sans-serif; overflow: hidden; touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            border: 6px solid #FF00FF;
+            width: 320px; height: 480px;
+            background: #000; overflow: hidden;
+        }
+
+        canvas { display: block; width: 100%; height: 100%; }
+
+        #ui-layer {
+            position: absolute; top: 0; left: 0;
+            width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex; flex-direction: column; align-items: center;
+        }
+
+        .header-text {
+            margin-top: 15px; font-size: 34px;
+            color: #FFFF00; -webkit-text-stroke: 1.5px #FF0000;
+            text-shadow: 3px 3px 0 #000;
+        }
+
+        .score-val { font-size: 50px; color: #00FFFF; -webkit-text-stroke: 1px #000; }
+
+        .credits {
+            position: absolute; bottom: 45px;
+            font-size: 14px; color: #FFF;
+            background: rgba(0,0,0,0.8); padding: 4px 12px;
+            border-top: 2px solid #FF00FF;
+        }
+
+        #message {
+            position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: #FFFF00; padding: 20px;
+            border: 4px solid #000; text-align: center; width: 70%;
+        }
+
+        h1 { margin: 0; font-size: 26px; color: #000; }
+        p { margin: 10px 0 0; font-weight: bold; color: #FF0000; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas" width="320" height="480"></canvas>
+        <div id="ui-layer">
+            <div class="header-text">JUMP MARO BHAI</div>
+            <div class="score-val" id="score">0</div>
+            <div class="credits">Created by: Abhi_01</div>
+            
+            <div id="message">
+                <h1>READY?</h1>
+                <p>TAP TO JUMP</p>
+            </div>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const msgEl = document.getElementById('message');
+
+    // --- SOUND ENGINE ---
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx;
+    function playSfx(f, t, d) {
+        if(!audioCtx) audioCtx = new AudioContext();
+        const o = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        o.type = t; o.frequency.setValueAtTime(f, audioCtx.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + d);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + d);
+    }
+
+    // --- GAME OBJECTS ---
+    let frames = 0, score = 0, gameState = 'START';
+
+    const player = {
+        x: 60, y: 200, v: 0, g: 0.35, j: -6.5,
+        draw: function() {
+            ctx.font = "45px serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("💩", this.x, this.y);
+        },
+        update: function() {
+            if(gameState !== 'PLAYING') return;
+            this.v += this.g;
+            this.y += this.v;
+            if(this.y > canvas.height - 40) die();
+        }
+    };
+
+    const obstacles = {
+        list: [],
+        update: function() {
+            if(frames % 100 === 0) {
+                this.list.push({ x: canvas.width, y: Math.random() * 220 + 40, hit: false });
+            }
+            this.list.forEach((p, i) => {
+                p.x -= 3.2;
+                // Collision
+                if(player.x + 15 > p.x && player.x - 15 < p.x + 50) {
+                    if(player.y - 18 < p.y || player.y + 18 > p.y + 130) die();
+                }
+                // Scoring
+                if(p.x < player.x && !p.hit) {
+                    p.hit = true; score++;
+                    scoreEl.innerText = score;
+                    playSfx(500, 'triangle', 0.2);
+                }
+            });
+            if(this.list.length > 0 && this.list[0].x < -60) this.list.shift();
+        },
+        draw: function() {
+            ctx.fillStyle = "#32CD32";
+            ctx.strokeStyle = "#FFF";
+            ctx.lineWidth = 3;
+            this.list.forEach(p => {
+                ctx.fillRect(p.x, 0, 50, p.y);
+                ctx.strokeRect(p.x, 0, 50, p.y);
+                ctx.fillRect(p.x, p.y + 130, 50, canvas.height);
+                ctx.strokeRect(p.x, p.y + 130, 50, canvas.height);
+            });
+        }
+    };
+
+    function die() {
+        if(gameState === 'GAMEOVER') return;
+        gameState = 'GAMEOVER';
+        playSfx(100, 'sawtooth', 0.6);
+        msgEl.style.display = 'block';
+        msgEl.innerHTML = `<h1>HATT TERI KI!</h1><p>SCORE: ${score}</p><p>TAP TO RESPAWN</p>`;
+    }
+
+    function loop() {
+        // Background - Meme Static
+        ctx.fillStyle = "#222";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        obstacles.update();
+        obstacles.draw();
+        player.update();
+        player.draw();
+
+        // Moving Ground
+        ctx.fillStyle = "#8B4513";
+        ctx.fillRect(0, canvas.height - 25, canvas.width, 25);
+
+        if(gameState === 'PLAYING') {
+            frames++;
+            requestAnimationFrame(loop);
+        }
+    }
+
+    function trigger() {
+        if(gameState === 'START') {
+            gameState = 'PLAYING';
+            msgEl.style.display = 'none';
+            loop();
+        } else if(gameState === 'PLAYING') {
+            player.v = player.j;
+            playSfx(300, 'sine', 0.1);
+        } else if(gameState === 'GAMEOVER') {
+            location.reload();
+        }
+    }
+
+    window.addEventListener('mousedown', trigger);
+    window.addEventListener('touchstart', (e) => { e.preventDefault(); trigger(); }, {passive: false});
+    window.addEventListener('keydown', (e) => { if(e.code === 'Space') trigger(); });
+
+    player.draw(); // Initial render
+</script>
+</body>
+</html>
